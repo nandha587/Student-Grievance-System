@@ -1,0 +1,19 @@
+# SQLite Databases
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local Uploader Storage
+static/uploads/*
+!static/uploads/.gitkeep
+
+# IDE Settings
+.vscode/
+.idea/

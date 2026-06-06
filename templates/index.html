@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Grievance Complaint Management System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <!-- SVG Icon Helpers are used inline for visual excellence -->
+</head>
+<body>
+
+    <!-- Radial Background Accents -->
+    <div class="background-glows"></div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- 1. AUTHENTICATION WRAPPER -->
+    <div id="auth-screen" class="auth-wrapper">
+        <div class="auth-card glass">
+            <div class="auth-header">
+                <div class="auth-logo">S G C S</div>
+                <div class="auth-title">Welcome back</div>
+                <div class="auth-subtitle">Manage and track campus grievances efficiently</div>
+            </div>
+
+            <!-- Role Selector -->
+            <div class="role-switcher">
+                <button id="role-btn-student" class="role-btn active" onclick="switchAuthRole('student')">Student Portal</button>
+                <button id="role-btn-admin" class="role-btn" onclick="switchAuthRole('admin')">Admin Console</button>
+            </div>
+
+            <!-- Login Form (Student) -->
+            <form id="student-login-form" class="auth-form" onsubmit="handleStudentLogin(event)">
+                <div class="form-group">
+                    <label class="form-label" for="login-email">Student Email</label>
+                    <input type="email" id="login-email" class="input-control" placeholder="name@university.edu" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="login-password">Password</label>
+                    <input type="password" id="login-password" class="input-control" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">
+                    Log In
+                </button>
+                <div class="auth-footer">
+                    Don't have an account? <a href="#" onclick="toggleAuthView('register')">Register here</a>
+                </div>
+            </form>
+
+            <!-- Login Form (Admin) -->
+            <form id="admin-login-form" class="auth-form" style="display: none;" onsubmit="handleAdminLogin(event)">
+                <div class="form-group">
+                    <label class="form-label" for="admin-username">Admin Username</label>
+                    <input type="text" id="admin-username" class="input-control" placeholder="admin" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="admin-password">Password</label>
+                    <input type="password" id="admin-password" class="input-control" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-secondary" style="width: 100%; margin-top: 10px;">
+                    Access Console
+                </button>
+            </form>
+
+            <!-- Register Form (Student only) -->
+            <form id="student-register-form" class="auth-form" style="display: none;" onsubmit="handleStudentRegister(event)">
+                <div class="form-group">
+                    <label class="form-label" for="reg-name">Full Name</label>
+                    <input type="text" id="reg-name" class="input-control" placeholder="John Doe" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="reg-email">Email Address</label>
+                    <input type="email" id="reg-email" class="input-control" placeholder="name@university.edu" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="reg-dept">Department</label>
+                    <select id="reg-dept" class="input-control" required>
+                        <option value="" disabled selected>Select Department</option>
+                        <option value="Computer Science">Computer Science & Eng</option>
+                        <option value="Electrical Engineering">Electrical & Electronics</option>
+                        <option value="Mechanical Engineering">Mechanical Eng</option>
+                        <option value="Civil Engineering">Civil Eng</option>
+                        <option value="Business Administration">Business Administration</option>
+                        <option value="Sciences">Science & Humanities</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="reg-password">Password</label>
+                    <input type="password" id="reg-password" class="input-control" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">
+                    Create Account
+                </button>
+                <div class="auth-footer">
+                    Already registered? <a href="#" onclick="toggleAuthView('login')">Log in here</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. MAIN APPLICATION WORKSPACE -->
+    <div id="app-screen" class="dashboard-container" style="display: none;">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>SGCS</span>
+            </div>
+
+            <ul class="sidebar-menu">
+                <!-- Shared/Dynamic Sidebar Links -->
+                <li id="menu-student-dash" class="sidebar-link active" onclick="showView('student-dash')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                    <span>Dashboard</span>
+                </li>
+                <li id="menu-admin-dash" class="sidebar-link active" style="display:none;" onclick="showView('admin-dash')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                    <span>Admin Console</span>
+                </li>
+                <li id="menu-submit-complaint" class="sidebar-link" onclick="showView('submit-complaint')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>File Grievance</span>
+                </li>
+                <li id="menu-complaint-history" class="sidebar-link" onclick="showView('complaint-history')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span>Grievance Logs</span>
+                </li>
+            </ul>
+
+            <div class="sidebar-footer">
+                <div class="user-profile-summary">
+                    <div id="user-avatar-initials" class="user-avatar">U</div>
+                    <div class="user-info-text">
+                        <div id="user-display-name" class="user-name">Loading...</div>
+                        <div id="user-display-role" class="user-role">Student</div>
+                    </div>
+                </div>
+                <button class="btn btn-outline" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="handleLogout()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                    <span>Sign Out</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            
+            <!-- A. STUDENT DASHBOARD VIEW -->
+            <section id="view-student-dash" class="view-section">
+                <div class="content-header">
+                    <div>
+                        <h1 id="welcome-student-heading" class="page-title">Welcome Student</h1>
+                        <p class="page-subtitle">Track and submit campus feedback and grievances</p>
+                    </div>
+                    <button class="btn btn-primary" onclick="showView('submit-complaint')">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                        Submit Complaint
+                    </button>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card glass total">
+                        <div class="stat-header">
+                            <span class="stat-title">Total Submitted</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+                        </div>
+                        <div id="student-stat-total" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass pending">
+                        <div class="stat-header">
+                            <span class="stat-title">Pending Review</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                        </div>
+                        <div id="student-stat-pending" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass progress">
+                        <div class="stat-header">
+                            <span class="stat-title">In Progress</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+                        </div>
+                        <div id="student-stat-progress" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass resolved">
+                        <div class="stat-header">
+                            <span class="stat-title">Resolved</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+                        </div>
+                        <div id="student-stat-resolved" class="stat-value">0</div>
+                    </div>
+                </div>
+
+                <!-- Recent Complaints List -->
+                <div class="section-card glass">
+                    <div class="section-header">
+                        <h2 class="section-title">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                            Recent Grievances
+                        </h2>
+                        <a href="#" onclick="showView('complaint-history')" class="btn btn-outline" style="padding: 6px 12px; font-size: 0.8rem;">View All</a>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Title</th>
+                                    <th>Category</th>
+                                    <th>Date Filed</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-recent-complaints-tbody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- B. FILE GRIEVANCE VIEW -->
+            <section id="view-submit-complaint" class="view-section" style="display: none;">
+                <div class="content-header">
+                    <div>
+                        <h1 class="page-title">Submit Grievance</h1>
+                        <p class="page-subtitle">Submit details and upload evidence for review</p>
+                    </div>
+                </div>
+
+                <div class="section-card glass" style="max-width: 800px;">
+                    <form id="complaint-submission-form" onsubmit="handleComplaintSubmit(event)">
+                        <div class="form-group">
+                            <label class="form-label" for="comp-title">Complaint Title</label>
+                            <input type="text" id="comp-title" class="input-control" placeholder="Short description of the issue" required>
+                        </div>
+
+                        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 20px;">
+                            <div class="form-group">
+                                <label class="form-label" for="comp-category">Category</label>
+                                <select id="comp-category" class="input-control" required>
+                                    <option value="" disabled selected>Select Category</option>
+                                    <option value="Academic">Academic (Grades, Syllabus)</option>
+                                    <option value="Administrative">Administrative (Fees, Registration)</option>
+                                    <option value="Hostel">Hostel (Rooms, Mess)</option>
+                                    <option value="Transport">Transport (Buses, Timing)</option>
+                                    <option value="Faculty">Faculty (Behavior, Grading)</option>
+                                    <option value="Other">Other Issues</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Evidence Upload (Optional)</label>
+                                <div class="file-upload-wrapper">
+                                    <svg class="file-upload-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                                    <div class="file-upload-text"><span>Click to upload</span> or drag file here</div>
+                                    <input type="file" id="comp-evidence" class="file-upload-input" onchange="updateFileNameDisplay(this)">
+                                </div>
+                                <div id="file-name-display" style="font-size: 0.8rem; margin-top: 8px; color: var(--text-secondary);"></div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="comp-desc">Detailed Description</label>
+                            <textarea id="comp-desc" class="input-control" placeholder="Please provide specific dates, times, locations, and personnel involved..." required></textarea>
+                        </div>
+
+                        <div class="flex gap-2" style="margin-top: 24px;">
+                            <button type="submit" class="btn btn-primary">Submit Complaint</button>
+                            <button type="button" class="btn btn-outline" onclick="showView('student-dash')">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- C. GRIEVANCE LOGS / HISTORY VIEW -->
+            <section id="view-complaint-history" class="view-section" style="display: none;">
+                <div class="content-header">
+                    <div>
+                        <h1 class="page-title">Grievance Logs</h1>
+                        <p class="page-subtitle">Track status and review resolutions of past filings</p>
+                    </div>
+                </div>
+
+                <div class="section-card glass">
+                    <div class="flex align-center justify-between" style="margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
+                        <h2 class="section-title">Complaint History</h2>
+                        <div class="flex gap-2" style="align-items: center;">
+                            <label class="form-label" style="margin-bottom: 0; text-transform: none;">Filter Status:</label>
+                            <select id="filter-status-select" class="input-control" style="width: 150px; padding: 6px 12px; font-size: 0.85rem;" onchange="filterComplaintsTable()">
+                                <option value="All">All</option>
+                                <option value="Pending">Pending</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Resolved">Resolved</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Title</th>
+                                    <th>Category</th>
+                                    <th>Date Filed</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-history-tbody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- D. ADMIN DASHBOARD VIEW -->
+            <section id="view-admin-dash" class="view-section" style="display: none;">
+                <div class="content-header">
+                    <div>
+                        <h1 class="page-title">Admin Grievance Portal</h1>
+                        <p class="page-subtitle">Centralized console to resolve campus complaints</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button class="btn btn-secondary" onclick="exportAdminReport()">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Admin Stats Grid -->
+                <div class="stats-grid">
+                    <div class="stat-card glass total">
+                        <div class="stat-header">
+                            <span class="stat-title">Total Active</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+                        </div>
+                        <div id="admin-stat-total" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass pending">
+                        <div class="stat-header">
+                            <span class="stat-title">Pending Review</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                        </div>
+                        <div id="admin-stat-pending" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass progress">
+                        <div class="stat-header">
+                            <span class="stat-title">In Progress</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+                        </div>
+                        <div id="admin-stat-progress" class="stat-value">0</div>
+                    </div>
+                    <div class="stat-card glass resolved">
+                        <div class="stat-header">
+                            <span class="stat-title">Resolved</span>
+                            <div class="stat-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+                        </div>
+                        <div id="admin-stat-resolved" class="stat-value">0</div>
+                    </div>
+                </div>
+
+                <div class="two-col">
+                    <!-- Grievances Table (Admin) -->
+                    <div class="section-card glass" style="margin-bottom: 0;">
+                        <div class="flex align-center justify-between" style="margin-bottom: 24px; flex-wrap: wrap; gap: 15px;">
+                            <h2 class="section-title">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                Complaint Queues
+                            </h2>
+                            <div class="flex gap-2" style="align-items: center;">
+                                <select id="admin-filter-status-select" class="input-control" style="width: 140px; padding: 6px 12px; font-size: 0.85rem;" onchange="filterAdminTable()">
+                                    <option value="All">All Statuses</option>
+                                    <option value="Pending">Pending</option>
+                                    <option value="In Progress">In Progress</option>
+                                    <option value="Resolved">Resolved</option>
+                                    <option value="Rejected">Rejected</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>Title</th>
+                                        <th>Category</th>
+                                        <th>Date</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-complaints-tbody">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Side Stats panel (Charts and Feedback) -->
+                    <div class="details-sidebar">
+                        
+                        <!-- Category Distribution Chart -->
+                        <div class="section-card glass" style="margin-bottom: 0;">
+                            <h3 class="section-title">Category Breakdown</h3>
+                            <div class="chart-container" id="category-chart-container">
+                                <!-- Populated dynamically via heights -->
+                                <div class="chart-bar-wrapper">
+                                    <div class="chart-value" id="val-academic">0</div>
+                                    <div class="chart-bar" id="bar-academic" style="height: 0%;"></div>
+                                    <div class="chart-label">Acad</div>
+                                </div>
+                                <div class="chart-bar-wrapper">
+                                    <div class="chart-value" id="val-admin">0</div>
+                                    <div class="chart-bar cyan" id="bar-admin" style="height: 0%;"></div>
+                                    <div class="chart-label">Admin</div>
+                                </div>
+                                <div class="chart-bar-wrapper">
+                                    <div class="chart-value" id="val-hostel">0</div>
+                                    <div class="chart-bar" id="bar-hostel" style="height: 0%;"></div>
+                                    <div class="chart-label">Hostel</div>
+                                </div>
+                                <div class="chart-bar-wrapper">
+                                    <div class="chart-value" id="val-transport">0</div>
+                                    <div class="chart-bar cyan" id="bar-transport" style="height: 0%;"></div>
+                                    <div class="chart-label">Trans</div>
+                                </div>
+                                <div class="chart-bar-wrapper">
+                                    <div class="chart-value" id="val-faculty">0</div>
+                                    <div class="chart-bar" id="bar-faculty" style="height: 0%;"></div>
+                                    <div class="chart-label">Faculty</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Recent Feedbacks -->
+                        <div class="section-card glass" style="margin-bottom: 0;">
+                            <h3 class="section-title">Recent Feedback</h3>
+                            <div id="admin-recent-feedback-list" style="margin-top: 15px; display: flex; flex-direction: column; gap: 12px;">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- E. COMPLAINT DETAILS VIEW (SHARED BETWEEN ADMIN & STUDENT) -->
+            <section id="view-complaint-details" class="view-section" style="display: none;">
+                <div class="back-btn" onclick="goBackFromDetails()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span>Back to list</span>
+                </div>
+
+                <div class="two-col">
+                    <!-- Core Details -->
+                    <div class="section-card glass" style="margin-bottom: 0;">
+                        <div class="complaint-detail-header">
+                            <span id="detail-category" class="category-badge">Academic</span>
+                            <h1 id="detail-title" class="page-title" style="margin-top: 10px;">Missing grades for midterm exam</h1>
+                            
+                            <div class="complaint-meta">
+                                <div class="meta-item">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                    <span id="detail-student-info">John Doe (Computer Science)</span>
+                                </div>
+                                <div class="meta-item">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                    <span id="detail-date">Filed on: 2026-06-06</span>
+                                </div>
+                                <div class="meta-item">
+                                    <span id="detail-status" class="status-badge pending">Pending</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h3>Grievance Description</h3>
+                        <div id="detail-description" class="description-box">
+                            Description text...
+                        </div>
+
+                        <!-- Evidence Box -->
+                        <div id="detail-evidence-container" class="evidence-box" style="display: none;">
+                            <h3>Uploaded Evidence</h3>
+                            <div id="detail-evidence-file">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                        <!-- User Feedback Submission Form (Student View) -->
+                        <div id="student-feedback-section" class="feedback-display" style="display: none;">
+                            <h3>Share Your Feedback</h3>
+                            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 15px;">Help us improve. Rate the grievance resolution process.</p>
+                            
+                            <form id="feedback-form" onsubmit="handleFeedbackSubmit(event)">
+                                <div class="rating-system">
+                                    <input type="radio" id="star5" name="rating" value="5"><label for="star5">★</label>
+                                    <input type="radio" id="star4" name="rating" value="4"><label for="star4">★</label>
+                                    <input type="radio" id="star3" name="rating" value="3"><label for="star3">★</label>
+                                    <input type="radio" id="star2" name="rating" value="2"><label for="star2">★</label>
+                                    <input type="radio" id="star1" name="rating" value="1"><label for="star1">★</label>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="feedback-comments">Comments</label>
+                                    <textarea id="feedback-comments" class="input-control" style="min-height: 80px;" placeholder="Optional remarks..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-outline" style="background: var(--warning); border: none; box-shadow: 0 4px 15px rgba(245,158,11,0.25);">Submit Review</button>
+                            </form>
+                        </div>
+
+                        <!-- Feedback Display (ReadOnly for Admin and Student post-submission) -->
+                        <div id="feedback-readonly-display" class="feedback-display" style="display: none;">
+                            <div class="feedback-header">
+                                <h3>Grievance Feedback</h3>
+                                <div id="feedback-stars" class="star-rating-read">★★★★★</div>
+                            </div>
+                            <p id="feedback-comments-text" style="color: var(--text-primary); font-size: 0.95rem; line-height: 1.5; font-style: italic;">
+                                "Feedback comments..."
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Admin status controllers (Admin View Only) -->
+                    <div id="admin-actions-sidebar" class="details-sidebar" style="display: none;">
+                        <div class="section-card glass" style="margin-bottom: 0;">
+                            <h3 class="section-title">Update Status</h3>
+                            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 6px; margin-bottom: 20px;">Choose action to take on this complaint</p>
+                            
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                <button class="btn btn-secondary" onclick="updateComplaintStatus('In Progress')" style="width: 100%;">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                    Mark "In Progress"
+                                </button>
+                                <button class="btn btn-primary" onclick="updateComplaintStatus('Resolved')" style="width: 100%; background: var(--success); box-shadow: 0 4px 12px var(--success-glow);">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                    Mark "Resolved"
+                                </button>
+                                <button class="btn btn-danger" onclick="updateComplaintStatus('Rejected')" style="width: 100%;">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                                    Reject Complaint
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Student Contact Details -->
+                        <div class="section-card glass" style="margin-bottom: 0;">
+                            <h3 class="section-title">Student Contact</h3>
+                            <div style="margin-top: 15px; display: flex; flex-direction: column; gap: 10px; font-size: 0.9rem;">
+                                <div><strong>Email:</strong> <span id="admin-contact-email">student@uni.edu</span></div>
+                                <div><strong>Department:</strong> <span id="admin-contact-dept">Computer Science</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Inject Vanilla JS app logic -->
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
