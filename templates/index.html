@@ -127,6 +127,10 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     <span>Grievance Logs</span>
                 </li>
+                <li id="menu-notifications" class="sidebar-link" onclick="showView('notifications')">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <span>Notifications Log</span>
+                </li>
             </ul>
 
             <div class="sidebar-footer">
@@ -243,12 +247,7 @@
                                 <label class="form-label" for="comp-category">Category</label>
                                 <select id="comp-category" class="input-control" required>
                                     <option value="" disabled selected>Select Category</option>
-                                    <option value="Academic">Academic (Grades, Syllabus)</option>
-                                    <option value="Administrative">Administrative (Fees, Registration)</option>
-                                    <option value="Hostel">Hostel (Rooms, Mess)</option>
-                                    <option value="Transport">Transport (Buses, Timing)</option>
-                                    <option value="Faculty">Faculty (Behavior, Grading)</option>
-                                    <option value="Other">Other Issues</option>
+                                    <!-- Populated dynamically from API -->
                                 </select>
                             </div>
                             <div class="form-group">
@@ -448,6 +447,18 @@
                             </div>
                         </div>
 
+                        <!-- Category Manager (Admin only) -->
+                        <div class="section-card glass" style="margin-bottom: 0; margin-top: 20px;">
+                            <h3 class="section-title">Manage Categories</h3>
+                            <form id="add-category-form" onsubmit="handleAddCategory(event)" style="margin-top: 15px; display: flex; gap: 8px;">
+                                <input type="text" id="new-category-input" class="input-control" placeholder="New Category" required style="padding: 6px 12px; font-size: 0.85rem;">
+                                <button type="submit" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">Add</button>
+                            </form>
+                            <div id="admin-category-list" style="margin-top: 15px; display: flex; flex-direction: column; gap: 8px; max-height: 150px; overflow-y: auto; padding-right: 5px;">
+                                <!-- Categories dynamically loaded -->
+                            </div>
+                        </div>
+
                     </div>
                 </div>
             </section>
@@ -477,6 +488,9 @@
                                 </div>
                                 <div class="meta-item">
                                     <span id="detail-status" class="status-badge pending">Pending</span>
+                                </div>
+                                <div class="meta-item" id="detail-escalated-container" style="display: none;">
+                                    <span class="status-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2);">Escalated</span>
                                 </div>
                             </div>
                         </div>
@@ -525,6 +539,28 @@
                                 "Feedback comments..."
                             </p>
                         </div>
+
+                        <!-- Student Actions -->
+                        <div id="student-actions-container" style="display: none; margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                            <button id="escalate-btn" class="btn btn-danger" onclick="escalateComplaint()" style="background: #ef4444; border: none; padding: 6px 16px; font-size: 0.85rem;">
+                                Escalate Complaint
+                            </button>
+                            <p class="text-secondary" style="font-size: 0.8rem; margin-top: 5px; color: var(--text-secondary);">Grievance is not being resolved? Escalate this to senior management.</p>
+                        </div>
+
+                        <!-- Comments Section (Shared between Admin & Student) -->
+                        <div class="comments-section" style="margin-top: 25px; border-top: 1px solid var(--border-color); padding-top: 20px;">
+                            <h3>Conversation Thread</h3>
+                            <div id="comments-list" class="comments-list" style="margin-top: 15px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; padding-right: 5px;">
+                                <!-- Comments populated dynamically -->
+                            </div>
+                            <form id="comment-form" onsubmit="handleCommentSubmit(event)">
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <textarea id="comment-input" class="input-control" style="min-height: 60px;" placeholder="Add a comment or reply to clarify details..." required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-outline" style="padding: 6px 16px; font-size: 0.85rem;">Post Comment</button>
+                            </form>
+                        </div>
                     </div>
 
                     <!-- Admin status controllers (Admin View Only) -->
@@ -557,6 +593,35 @@
                                 <div><strong>Department:</strong> <span id="admin-contact-dept">Computer Science</span></div>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- F. NOTIFICATIONS LOG VIEW -->
+            <section id="view-notifications" class="view-section" style="display: none;">
+                <div class="content-header">
+                    <div>
+                        <h1 class="page-title">Notification Log</h1>
+                        <p class="page-subtitle">Simulated email alerts dispatched by the system</p>
+                    </div>
+                </div>
+
+                <div class="section-card glass">
+                    <h2 class="section-title" style="margin-bottom: 20px;">Dispatched System Emails</h2>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 170px;">Sent At</th>
+                                    <th style="width: 180px;">Recipient</th>
+                                    <th style="width: 250px;">Subject</th>
+                                    <th>Message Body</th>
+                                </tr>
+                            </thead>
+                            <tbody id="notifications-tbody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </section>

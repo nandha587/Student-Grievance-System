@@ -179,5 +179,139 @@ class StudentGrievanceSystemTestCase(unittest.TestCase):
         self.assertEqual(final_stats['recent_feedbacks'][0]['rating'], 5)
         self.assertEqual(final_stats['recent_feedbacks'][0]['comments'], 'Great, fixed it in 2 hours!')
 
+    def test_new_features_workflow(self):
+        # 1. Register student
+        self.client.post('/api/auth/register', 
+                         data=json.dumps({
+                             'name': 'Alice Green',
+                             'email': 'alice@uni.edu',
+                             'department': 'Civil Engineering',
+                             'password': 'password'
+                         }),
+                         content_type='application/json')
+        
+        # 2. Login student
+        self.client.post('/api/auth/login', 
+                         data=json.dumps({
+                             'email': 'alice@uni.edu',
+                             'password': 'password'
+                         }),
+                         content_type='application/json')
+
+        # 3. Test GET /api/categories
+        res_cats = self.client.get('/api/categories')
+        self.assertEqual(res_cats.status_code, 200)
+        cats = json.loads(res_cats.data.decode('utf-8'))
+        self.assertIn('Hostel', cats)
+        self.assertIn('Academics', cats)
+
+        # 4. Try adding category as student (should fail)
+        res_add_fail = self.client.post('/api/admin/categories',
+                                        data=json.dumps({'name': 'Sports'}),
+                                        content_type='application/json')
+        self.assertEqual(res_add_fail.status_code, 401)
+
+        # 5. Submit complaint
+        complaint_payload = {
+            'title': 'No water in hostel shower',
+            'category': 'Hostel',
+            'description': 'There has been no water in the second-floor hostel B shower for two days.'
+        }
+        res_comp = self.client.post('/api/complaints', data=complaint_payload)
+        self.assertEqual(res_comp.status_code, 200)
+        comp_id = json.loads(res_comp.data.decode('utf-8'))['complaint_id']
+
+        # 6. Post a comment as student
+        res_comm_stud = self.client.post(f'/api/complaints/{comp_id}/comments',
+                                         data=json.dumps({'text': 'Any update on this?'}),
+                                         content_type='application/json')
+        self.assertEqual(res_comm_stud.status_code, 200)
+
+        # 7. Get comments as student
+        res_get_comm = self.client.get(f'/api/complaints/{comp_id}/comments')
+        self.assertEqual(res_get_comm.status_code, 200)
+        comments = json.loads(res_get_comm.data.decode('utf-8'))
+        self.assertEqual(len(comments), 1)
+        self.assertEqual(comments[0]['text'], 'Any update on this?')
+        self.assertEqual(comments[0]['author_role'], 'student')
+
+        # 8. Escalate complaint
+        res_esc = self.client.post(f'/api/complaints/{comp_id}/escalate')
+        self.assertEqual(res_esc.status_code, 200)
+        self.assertIn(b'successfully escalated', res_esc.data)
+
+        # 9. Try escalating again (should fail)
+        res_esc_again = self.client.post(f'/api/complaints/{comp_id}/escalate')
+        self.assertEqual(res_esc_again.status_code, 400)
+
+        # 10. Fetch notifications as student (should have 0, since student only gets notified of admin responses)
+        res_notif_stud = self.client.get('/api/notifications')
+        self.assertEqual(res_notif_stud.status_code, 200)
+        notifs_stud = json.loads(res_notif_stud.data.decode('utf-8'))
+        self.assertEqual(len(notifs_stud), 0)
+
+        # 11. Log out student, login admin
+        self.client.post('/api/auth/logout')
+        self.client.post('/api/auth/admin/login', 
+                         data=json.dumps({
+                             'username': 'admin',
+                             'password': 'admin123'
+                         }),
+                         content_type='application/json')
+
+        # 12. Add category as admin
+        res_add_cat = self.client.post('/api/admin/categories',
+                                       data=json.dumps({'name': 'Sports'}),
+                                       content_type='application/json')
+        self.assertEqual(res_add_cat.status_code, 200)
+
+        # Verify category exists
+        res_cats_updated = self.client.get('/api/categories')
+        cats_updated = json.loads(res_cats_updated.data.decode('utf-8'))
+        self.assertIn('Sports', cats_updated)
+
+        # 13. Delete category as admin
+        res_del_cat = self.client.delete('/api/admin/categories/Sports')
+        self.assertEqual(res_del_cat.status_code, 200)
+
+        # Verify category deleted
+        res_cats_final = self.client.get('/api/categories')
+        cats_final = json.loads(res_cats_final.data.decode('utf-8'))
+        self.assertNotIn('Sports', cats_final)
+
+        # 14. Post comment as admin (this triggers notification to the student)
+        res_comm_admin = self.client.post(f'/api/complaints/{comp_id}/comments',
+                                          data=json.dumps({'text': 'Plumber is on the way.'}),
+                                          content_type='application/json')
+        self.assertEqual(res_comm_admin.status_code, 200)
+
+        # 15. Fetch all notifications as admin
+        res_notif_admin = self.client.get('/api/notifications')
+        self.assertEqual(res_notif_admin.status_code, 200)
+        notifs_admin = json.loads(res_notif_admin.data.decode('utf-8'))
+        self.assertTrue(len(notifs_admin) >= 2)
+
+        # 16. Verify admin can view complaint details with is_escalated=1
+        res_comp_details = self.client.get(f'/api/complaints/{comp_id}')
+        self.assertEqual(res_comp_details.status_code, 200)
+        comp_details = json.loads(res_comp_details.data.decode('utf-8'))
+        self.assertEqual(comp_details['is_escalated'], 1)
+
+        # 17. Log out admin, login student again to verify student got comment notification
+        self.client.post('/api/auth/logout')
+        self.client.post('/api/auth/login', 
+                         data=json.dumps({
+                             'email': 'alice@uni.edu',
+                             'password': 'password'
+                         }),
+                         content_type='application/json')
+        
+        res_notif_stud_after = self.client.get('/api/notifications')
+        self.assertEqual(res_notif_stud_after.status_code, 200)
+        notifs_stud_after = json.loads(res_notif_stud_after.data.decode('utf-8'))
+        self.assertEqual(len(notifs_stud_after), 1)
+        self.assertEqual(notifs_stud_after[0]['recipient_email'], 'alice@uni.edu')
+        self.assertIn('Admin Response', notifs_stud_after[0]['subject'])
+
 if __name__ == '__main__':
     unittest.main()

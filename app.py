@@ -61,11 +61,18 @@ def init_db():
             description TEXT NOT NULL,
             evidence_path TEXT,
             status TEXT DEFAULT 'Pending',
+            is_escalated INTEGER DEFAULT 0,
             date_submitted DATETIME DEFAULT CURRENT_TIMESTAMP,
             last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(student_id) REFERENCES students(student_id)
         )
     ''')
+    
+    # Migration: Add is_escalated column if missing in existing db
+    try:
+        cursor.execute('ALTER TABLE complaints ADD COLUMN is_escalated INTEGER DEFAULT 0')
+    except sqlite3.OperationalError:
+        pass
     
     # Create feedbacks table
     cursor.execute('''
@@ -78,6 +85,38 @@ def init_db():
             FOREIGN KEY(complaint_id) REFERENCES complaints(complaint_id)
         )
     ''')
+
+    # Create comments table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS comments (
+            comment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            complaint_id INTEGER NOT NULL,
+            author_role TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            text TEXT NOT NULL,
+            date_submitted DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(complaint_id) REFERENCES complaints(complaint_id)
+        )
+    ''')
+
+    # Create notification_logs table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS notification_logs (
+            notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recipient_email TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            body TEXT NOT NULL,
+            sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+
+    # Create categories table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS categories (
+            category_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE NOT NULL
+        )
+    ''')
     
     # Insert default admin if none exist
     cursor.execute('SELECT COUNT(*) FROM admins')
@@ -86,11 +125,32 @@ def init_db():
         cursor.execute('INSERT INTO admins (username, password) VALUES (?, ?)', ('admin', hashed_pw))
         print("Default admin created: admin / admin123")
         
+    # Insert default categories if none exist
+    cursor.execute('SELECT COUNT(*) FROM categories')
+    if cursor.fetchone()[0] == 0:
+        defaults = ['Hostel', 'Academics', 'Infrastructure', 'Finance', 'Others']
+        for cat in defaults:
+            cursor.execute('INSERT OR IGNORE INTO categories (name) VALUES (?)', (cat,))
+        print("Default categories seeded")
+        
     conn.commit()
     conn.close()
 
 # Initialize DB on start
 init_db()
+
+def send_simulated_email(recipient_email, subject, body):
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            'INSERT INTO notification_logs (recipient_email, subject, body) VALUES (?, ?, ?)',
+            (recipient_email, subject, body)
+        )
+        conn.commit()
+    except Exception as e:
+        app.logger.error(f"Failed to log notification: {str(e)}")
+    finally:
+        conn.close()
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -237,6 +297,13 @@ def submit_complaint():
     conn.commit()
     conn.close()
     
+    # Send simulated email to department/admin
+    send_simulated_email(
+        'admin@college.edu',
+        f"New Complaint Submitted - ID #{complaint_id}",
+        f"A new complaint titled '{title}' in category '{category}' has been submitted by student {session['name']}."
+    )
+    
     return jsonify({'message': 'Complaint submitted successfully', 'complaint_id': complaint_id})
 
 @app.route('/api/complaints', methods=['GET'])
@@ -323,9 +390,19 @@ def update_status(complaint_id):
         'UPDATE complaints SET status = ?, last_updated = CURRENT_TIMESTAMP WHERE complaint_id = ?',
         (status, complaint_id)
     )
-    conn.commit()
-    conn.close()
     
+    # Get student email and name
+    student = cursor.execute('SELECT email, name FROM students WHERE student_id = ?', (complaint['student_id'],)).fetchone()
+    conn.commit()
+    
+    if student:
+        send_simulated_email(
+            student['email'],
+            f"Complaint Status Update - ID #{complaint_id}",
+            f"Hello {student['name']},\n\nThe status of your complaint '{complaint['title']}' has been updated to '{status}'."
+        )
+        
+    conn.close()
     return jsonify({'message': f'Complaint status updated to {status}'})
 
 # Student Feedback Route
@@ -367,6 +444,14 @@ def submit_feedback(complaint_id):
             (complaint_id, rating, comments)
         )
         conn.commit()
+        
+        # Notify admin of feedback
+        send_simulated_email(
+            'admin@college.edu',
+            f"New Feedback Received - Complaint #{complaint_id}",
+            f"Student {session['name']} has submitted feedback rating ({rating}/5) for complaint '{complaint['title']}'."
+        )
+        
         return jsonify({'message': 'Feedback submitted successfully'})
     except sqlite3.IntegrityError:
         return jsonify({'error': 'Feedback already submitted for this complaint'}), 400
@@ -413,7 +498,7 @@ def download_report():
         
     conn = get_db_connection()
     complaints = conn.execute(
-        '''SELECT c.complaint_id, c.title, c.category, c.status, c.date_submitted, c.last_updated,
+        '''SELECT c.complaint_id, c.title, c.category, c.status, c.is_escalated, c.date_submitted, c.last_updated,
                   s.name as student_name, s.email as student_email, s.department as student_department,
                   f.rating as feedback_rating, f.comments as feedback_comments
            FROM complaints c
@@ -428,13 +513,14 @@ def download_report():
     
     # Headers
     writer.writerow([
-        'Complaint ID', 'Title', 'Category', 'Status', 'Date Submitted', 'Last Updated',
+        'Complaint ID', 'Title', 'Category', 'Status', 'Is Escalated', 'Date Submitted', 'Last Updated',
         'Student Name', 'Student Email', 'Department', 'Feedback Rating (1-5)', 'Feedback Comments'
     ])
     
     for row in complaints:
         writer.writerow([
-            row['complaint_id'], row['title'], row['category'], row['status'], row['date_submitted'], row['last_updated'],
+            row['complaint_id'], row['title'], row['category'], row['status'],
+            'Yes' if row['is_escalated'] == 1 else 'No', row['date_submitted'], row['last_updated'],
             row['student_name'], row['student_email'], row['student_department'],
             row['feedback_rating'] if row['feedback_rating'] else 'N/A',
             row['feedback_comments'] if row['feedback_comments'] else ''
@@ -443,6 +529,178 @@ def download_report():
     response = Response(output.getvalue(), mimetype='text/csv')
     response.headers['Content-Disposition'] = f"attachment; filename=grievances_report_{datetime.now().strftime('%Y%m%d')}.csv"
     return response
+
+# Category Manager, Comments, Notifications and Escalations Endpoints
+
+@app.route('/api/notifications', methods=['GET'])
+def get_notifications():
+    if 'admin_id' not in session and 'student_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    conn = get_db_connection()
+    if 'admin_id' in session:
+        logs = conn.execute('SELECT * FROM notification_logs ORDER BY sent_at DESC').fetchall()
+    else:
+        student = conn.execute('SELECT email FROM students WHERE student_id = ?', (session['student_id'],)).fetchone()
+        if not student:
+            conn.close()
+            return jsonify({'error': 'Student not found'}), 404
+        logs = conn.execute('SELECT * FROM notification_logs WHERE recipient_email = ? ORDER BY sent_at DESC', (student['email'],)).fetchall()
+        
+    conn.close()
+    return jsonify([dict(row) for row in logs])
+
+@app.route('/api/complaints/<int:complaint_id>/escalate', methods=['POST'])
+def escalate_complaint(complaint_id):
+    if 'student_id' not in session:
+        return jsonify({'error': 'Unauthorized. Student access required.'}), 401
+        
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    complaint = cursor.execute('SELECT * FROM complaints WHERE complaint_id = ? AND student_id = ?', (complaint_id, session['student_id'])).fetchone()
+    if not complaint:
+        conn.close()
+        return jsonify({'error': 'Complaint not found or does not belong to you'}), 404
+        
+    if complaint['status'] in ['Resolved', 'Rejected']:
+        conn.close()
+        return jsonify({'error': 'Cannot escalate resolved or rejected complaints.'}), 400
+        
+    if complaint['is_escalated'] == 1:
+        conn.close()
+        return jsonify({'error': 'Complaint is already escalated.'}), 400
+        
+    cursor.execute(
+        'UPDATE complaints SET is_escalated = 1, last_updated = CURRENT_TIMESTAMP WHERE complaint_id = ?',
+        (complaint_id,)
+    )
+    conn.commit()
+    
+    send_simulated_email(
+        'admin@college.edu',
+        f"URGENT: Complaint Escalated - ID #{complaint_id}",
+        f"Student {session['name']} has escalated complaint '{complaint['title']}' to senior management."
+    )
+    
+    conn.close()
+    return jsonify({'message': 'Complaint successfully escalated to senior management.'})
+
+@app.route('/api/complaints/<int:complaint_id>/comments', methods=['GET'])
+def get_comments(complaint_id):
+    if 'student_id' not in session and 'admin_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    conn = get_db_connection()
+    complaint = conn.execute('SELECT student_id FROM complaints WHERE complaint_id = ?', (complaint_id,)).fetchone()
+    if not complaint:
+        conn.close()
+        return jsonify({'error': 'Complaint not found'}), 404
+        
+    if 'student_id' in session and complaint['student_id'] != session['student_id']:
+        conn.close()
+        return jsonify({'error': 'Unauthorized'}), 403
+        
+    comments = conn.execute('SELECT * FROM comments WHERE complaint_id = ? ORDER BY date_submitted ASC', (complaint_id,)).fetchall()
+    conn.close()
+    return jsonify([dict(row) for row in comments])
+
+@app.route('/api/complaints/<int:complaint_id>/comments', methods=['POST'])
+def post_comment(complaint_id):
+    if 'student_id' not in session and 'admin_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    data = request.json
+    if not data or 'text' not in data or not data['text'].strip():
+        return jsonify({'error': 'Comment text is required'}), 400
+        
+    text = data['text'].strip()
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    complaint = cursor.execute('SELECT c.*, s.email as student_email, s.name as student_name FROM complaints c JOIN students s ON c.student_id = s.student_id WHERE c.complaint_id = ?', (complaint_id,)).fetchone()
+    if not complaint:
+        conn.close()
+        return jsonify({'error': 'Complaint not found'}), 404
+        
+    if 'student_id' in session:
+        if complaint['student_id'] != session['student_id']:
+            conn.close()
+            return jsonify({'error': 'Unauthorized'}), 403
+        author_role = 'student'
+        author_name = session['name']
+        recipient_email = 'admin@college.edu'
+        email_subject = f"New Comment on Complaint #{complaint_id} by {author_name}"
+    else:
+        author_role = 'admin'
+        author_name = session['username']
+        recipient_email = complaint['student_email']
+        email_subject = f"Admin Response on Complaint #{complaint_id}"
+        
+    cursor.execute(
+        'INSERT INTO comments (complaint_id, author_role, author_name, text) VALUES (?, ?, ?, ?)',
+        (complaint_id, author_role, author_name, text)
+    )
+    cursor.execute(
+        'UPDATE complaints SET last_updated = CURRENT_TIMESTAMP WHERE complaint_id = ?',
+        (complaint_id,)
+    )
+    conn.commit()
+    
+    send_simulated_email(
+        recipient_email,
+        email_subject,
+        f"Hello,\n\nA new comment has been posted by {author_name}:\n\n\"{text}\"\n\nView details inside the portal."
+    )
+    
+    conn.close()
+    return jsonify({'message': 'Comment posted successfully'})
+
+@app.route('/api/categories', methods=['GET'])
+def get_categories():
+    conn = get_db_connection()
+    cats = conn.execute('SELECT name FROM categories ORDER BY name ASC').fetchall()
+    conn.close()
+    return jsonify([row['name'] for row in cats])
+
+@app.route('/api/admin/categories', methods=['POST'])
+def add_category():
+    if 'admin_id' not in session:
+        return jsonify({'error': 'Unauthorized. Admin access required.'}), 401
+        
+    data = request.json
+    if not data or 'name' not in data or not data['name'].strip():
+        return jsonify({'error': 'Category name is required'}), 400
+        
+    name = data['name'].strip()
+    
+    conn = get_db_connection()
+    try:
+        conn.execute('INSERT INTO categories (name) VALUES (?)', (name,))
+        conn.commit()
+        return jsonify({'message': f'Category {name} added successfully'})
+    except sqlite3.IntegrityError:
+        return jsonify({'error': 'Category already exists'}), 400
+    finally:
+        conn.close()
+
+@app.route('/api/admin/categories/<string:name>', methods=['DELETE'])
+def delete_category(name):
+    if 'admin_id' not in session:
+        return jsonify({'error': 'Unauthorized. Admin access required.'}), 401
+        
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cat = cursor.execute('SELECT * FROM categories WHERE name = ?', (name,)).fetchone()
+    if not cat:
+        conn.close()
+        return jsonify({'error': 'Category not found'}), 404
+        
+    cursor.execute('DELETE FROM categories WHERE name = ?', (name,))
+    conn.commit()
+    conn.close()
+    return jsonify({'message': f'Category {name} deleted successfully'})
 
 # Global Exception Handler to avoid information leakage in case of database or runtime errors
 @app.errorhandler(Exception)

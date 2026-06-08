@@ -100,6 +100,9 @@ function setupUserSessionUI() {
         
         showView('student-dash');
     }
+    
+    // Fetch dynamic categories on setup
+    loadCategories();
 }
 
 function showAuthScreen() {
@@ -268,6 +271,7 @@ function showView(viewName) {
     else if (viewName === 'admin-dash') activeLink = document.getElementById('menu-admin-dash');
     else if (viewName === 'submit-complaint') activeLink = document.getElementById('menu-submit-complaint');
     else if (viewName === 'complaint-history') activeLink = document.getElementById('menu-complaint-history');
+    else if (viewName === 'notifications') activeLink = document.getElementById('menu-notifications');
     
     if (activeLink) activeLink.classList.add('active');
     
@@ -278,6 +282,8 @@ function showView(viewName) {
         loadStudentHistory();
     } else if (viewName === 'admin-dash') {
         loadAdminDashboard();
+    } else if (viewName === 'notifications') {
+        loadNotifications();
     }
 }
 
@@ -530,6 +536,26 @@ async function viewComplaintDetails(id) {
             adminPanel.style.display = 'none';
         }
         
+        // Escalation badge/actions logic
+        const escalatedContainer = document.getElementById('detail-escalated-container');
+        if (c.is_escalated === 1) {
+            if (escalatedContainer) escalatedContainer.style.display = 'flex';
+        } else {
+            if (escalatedContainer) escalatedContainer.style.display = 'none';
+        }
+        
+        const studentActions = document.getElementById('student-actions-container');
+        if (studentActions) {
+            if (currentUser.role === 'student' && c.status !== 'Resolved' && c.status !== 'Rejected' && c.is_escalated !== 1) {
+                studentActions.style.display = 'block';
+            } else {
+                studentActions.style.display = 'none';
+            }
+        }
+        
+        // Load Conversation Thread
+        loadComments(id);
+        
     } catch (err) {
         showToast('Failed to load complaint details', 'error');
     }
@@ -758,4 +784,251 @@ function renderAdminTableRows(list = []) {
 // Download CSV report
 function exportAdminReport() {
     window.location.href = '/api/reports/download';
+}
+
+// Escape JS String for inline attributes
+function escapeJsString(str) {
+    return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
+}
+
+// Category Manager Actions
+async function loadCategories() {
+    try {
+        const response = await fetch('/api/categories');
+        if (!response.ok) throw new Error("Failed to load categories");
+        const categories = await response.json();
+        
+        // Populate submission dropdown
+        const selectEl = document.getElementById('comp-category');
+        if (selectEl) {
+            selectEl.innerHTML = '<option value="" disabled selected>Select Category</option>';
+            categories.forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat;
+                opt.textContent = cat;
+                selectEl.appendChild(opt);
+            });
+        }
+        
+        // Populate Admin category manager list
+        const listEl = document.getElementById('admin-category-list');
+        if (listEl) {
+            listEl.innerHTML = '';
+            if (categories.length === 0) {
+                listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--text-secondary); text-align:center; padding: 10px 0;">No categories found.</div>';
+            } else {
+                categories.forEach(cat => {
+                    const div = document.createElement('div');
+                    div.className = 'flex justify-between align-center';
+                    div.style.padding = '8px 12px';
+                    div.style.background = 'rgba(255, 255, 255, 0.02)';
+                    div.style.border = '1px solid var(--border-color)';
+                    div.style.borderRadius = '8px';
+                    div.style.fontSize = '0.85rem';
+                    
+                    div.innerHTML = `
+                        <span style="font-weight: 500;">${escapeHtml(cat)}</span>
+                        <button type="button" class="btn btn-outline" style="padding: 4px 8px; font-size: 0.75rem; border-color: rgba(239, 68, 68, 0.3); color: #ef4444;" onclick="handleDeleteCategory('${escapeJsString(cat)}')">
+                            Delete
+                        </button>
+                    `;
+                    listEl.appendChild(div);
+                });
+            }
+        }
+    } catch (err) {
+        console.error("loadCategories error:", err);
+    }
+}
+
+async function handleAddCategory(e) {
+    e.preventDefault();
+    const inputEl = document.getElementById('new-category-input');
+    if (!inputEl) return;
+    const name = inputEl.value.trim();
+    if (!name) return;
+    
+    try {
+        const response = await fetch('/api/admin/categories', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name })
+        });
+        const data = await response.json();
+        if (response.ok) {
+            showToast(data.message, 'success');
+            inputEl.value = '';
+            await loadCategories();
+        } else {
+            showToast(data.error || 'Failed to add category', 'error');
+        }
+    } catch (err) {
+        showToast('Server connection failed', 'error');
+    }
+}
+
+async function handleDeleteCategory(name) {
+    if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
+    
+    try {
+        const response = await fetch(`/api/admin/categories/${encodeURIComponent(name)}`, {
+            method: 'DELETE'
+        });
+        const data = await response.json();
+        if (response.ok) {
+            showToast(data.message, 'success');
+            await loadCategories();
+        } else {
+            showToast(data.error || 'Failed to delete category', 'error');
+        }
+    } catch (err) {
+        showToast('Server connection failed', 'error');
+    }
+}
+
+// Conversation Thread Actions
+async function loadComments(complaintId) {
+    try {
+        const response = await fetch(`/api/complaints/${complaintId}/comments`);
+        if (!response.ok) throw new Error("Failed to load comments");
+        const comments = await response.json();
+        
+        const listEl = document.getElementById('comments-list');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        
+        if (comments.length === 0) {
+            listEl.innerHTML = '<div style="font-size:0.85rem; color:var(--text-secondary); text-align:center; padding: 15px 0;">No comments in this thread.</div>';
+            return;
+        }
+        
+        comments.forEach(comment => {
+            const div = document.createElement('div');
+            div.style.padding = '12px 16px';
+            div.style.borderRadius = '12px';
+            div.style.border = '1px solid var(--border-color)';
+            div.style.maxWidth = '85%';
+            
+            const formattedDate = new Date(comment.date_submitted).toLocaleString(undefined, {
+                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+            
+            if (comment.author_role === 'admin') {
+                div.style.background = 'rgba(6, 182, 212, 0.05)';
+                div.style.borderLeft = '4px solid var(--secondary)';
+                div.style.alignSelf = 'flex-start';
+            } else {
+                div.style.background = 'rgba(139, 92, 246, 0.05)';
+                div.style.borderLeft = '4px solid var(--primary)';
+                div.style.alignSelf = 'flex-end';
+            }
+            
+            div.innerHTML = `
+                <div class="flex justify-between align-center" style="margin-bottom: 6px; font-size: 0.8rem; gap: 10px;">
+                    <span style="font-weight: 700; color: ${comment.author_role === 'admin' ? 'var(--secondary)' : 'var(--primary)'};">
+                        ${escapeHtml(comment.author_name)} (${comment.author_role === 'admin' ? 'Staff' : 'Student'})
+                    </span>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">${formattedDate}</span>
+                </div>
+                <div style="font-size: 0.9rem; line-height: 1.5; color: var(--text-primary); white-space: pre-wrap;">${escapeHtml(comment.text)}</div>
+            `;
+            listEl.appendChild(div);
+        });
+        
+        listEl.scrollTop = listEl.scrollHeight;
+    } catch (err) {
+        console.error("loadComments error:", err);
+    }
+}
+
+async function handleCommentSubmit(e) {
+    e.preventDefault();
+    const inputEl = document.getElementById('comment-input');
+    if (!inputEl) return;
+    const text = inputEl.value.trim();
+    if (!text || !selectedComplaintId) return;
+    
+    try {
+        const response = await fetch(`/api/complaints/${selectedComplaintId}/comments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+        });
+        
+        const data = await response.json();
+        if (response.ok) {
+            inputEl.value = '';
+            showToast('Comment posted', 'success');
+            await loadComments(selectedComplaintId);
+        } else {
+            showToast(data.error || 'Failed to post comment', 'error');
+        }
+    } catch (err) {
+        showToast('Server connection failed', 'error');
+    }
+}
+
+// Escalation Action
+async function escalateComplaint() {
+    if (!selectedComplaintId) return;
+    if (!confirm("Are you sure you want to escalate this complaint to senior management? This action cannot be undone.")) return;
+    
+    try {
+        const response = await fetch(`/api/complaints/${selectedComplaintId}/escalate`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        if (response.ok) {
+            showToast(data.message, 'success');
+            viewComplaintDetails(selectedComplaintId);
+        } else {
+            showToast(data.error || 'Escalation failed', 'error');
+        }
+    } catch (err) {
+        showToast('Server connection failed', 'error');
+    }
+}
+
+// Notifications Actions
+async function loadNotifications() {
+    try {
+        const response = await fetch('/api/notifications');
+        if (!response.ok) throw new Error("Failed to load notifications");
+        const notifications = await response.json();
+        
+        const tbody = document.getElementById('notifications-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        
+        if (notifications.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="4" class="empty-state">
+                        <div class="empty-icon">✉️</div>
+                        <div>No notification logs found</div>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        notifications.forEach(log => {
+            const tr = document.createElement('tr');
+            const formattedDate = new Date(log.sent_at).toLocaleString(undefined, {
+                year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+            
+            tr.innerHTML = `
+                <td style="font-size: 0.85rem; color: var(--text-secondary);">${formattedDate}</td>
+                <td><span style="font-weight: 500; font-size: 0.9rem; color: var(--text-primary);">${escapeHtml(log.recipient_email)}</span></td>
+                <td style="font-weight: 600; color: var(--text-primary);">${escapeHtml(log.subject)}</td>
+                <td style="font-size: 0.85rem; color: var(--text-secondary); white-space: pre-wrap; line-height: 1.4;">${escapeHtml(log.body)}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (err) {
+        console.error("loadNotifications error:", err);
+        showToast('Failed to load notification logs', 'error');
+    }
 }
